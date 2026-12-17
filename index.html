@@ -246,7 +246,6 @@ function toast(m){const t=$('toast');t.textContent=m;t.classList.add('on');clear
 function showDlg(title,html){dT.textContent=title;dB.innerHTML=html;if(!dlg.open)dlg.showModal()}
 
 async function save(v){
-  if(WEB)return saveWeb(v);
   if(LOCAL){n=v;setI(KN,n);return true}
   if(!doc||!live){toast('El progreso aún no ha cargado');return false}
   try{await doc.set({n:v});n=v;setI(KN,n);return true}
@@ -256,6 +255,7 @@ async function save(v){
 function showInfo(i){
   const c=R[i],me=canEdit();
   showDlg(c.t,`<div class="big" style="width:min(170px,44vw)">${ART[c.a]}</div><span class="tag">Reto ${i+1} de ${R.length}</span><p>${c.d}</p><p>Recompensa: <b>un cofre misterioso</b></p>${me?'<button class="btn" id="go">¡Reto superado!</button>':'<p class="wait">Cuando el organizador lo dé por superado, aquí aparecerá un cofre para abrir.</p>'}`);
+  if(me&&WEB){const g=$('go'),a=document.createElement('a');a.className='btn';a.id='go';a.href=addUrl(i);a.target='_blank';a.rel='noopener';a.textContent='¡Reto superado!';g.replaceWith(a);a.insertAdjacentHTML('afterend','<p class="wait">Se abre GitHub con todo listo: solo pulsa <b>Commit changes</b>. En 1 o 2 minutos el cofre aparecerá aquí.</p>');a.onclick=()=>setTimeout(()=>dlg.close(),300);return}
   if(me)$('go').onclick=async e=>{e.currentTarget.disabled=true;if(await save(i+1)){render();showChest(i)}else e.currentTarget.disabled=false};
 }
 
@@ -300,7 +300,7 @@ track.onclick=e=>{
 $('more').onclick=showList;
 $('close').onclick=()=>dlg.close();
 dlg.addEventListener('click',e=>{if(e.target===dlg)dlg.close()});
-$('undo').onclick=async()=>{if(n>0&&await save(n-1)){seen=Math.min(seen,n);setI(KS,seen);render();toast(`«${R[n].t}» vuelve a estar en curso`)}};
+$('undo').onclick=async()=>{if(WEB){if(n>0)window.open(delUrl(n-1),'_blank','noopener');return}if(n>0&&await save(n-1)){seen=Math.min(seen,n);setI(KS,seen);render();toast(`«${R[n].t}» vuelve a estar en curso`)}};
 let armed=0,at;
 $('reset').onclick=async()=>{
   const b=$('reset');
@@ -342,52 +342,22 @@ function applyN(v,quiet){
   v=clamp(v);const grew=live&&v>n;live=true;n=v;setI(KN,n);
   if(seen>n){seen=n;setI(KS,seen)}
   render();
-  if(grew&&!edit&&!quiet){toast('¡Reto superado! Tienes un cofre por abrir');confetti(90)}
+  if(grew&&!quiet&&(WEB||!edit)){toast('¡Reto superado! Tienes un cofre por abrir');confetti(90)}
 }
 async function loadWeb(){
-  try{const r=await fetch('progreso.json?t='+Date.now(),{cache:'no-store'});const d=await r.json();if(lastWrite&&Date.now()-lastWrite.t<300000&&d.retos_superados!==lastWrite.v)return;applyN(d.retos_superados);if(!edit)status('Progreso actualizado por el organizador.')}
+  try{let k=0;for(let i=1;i<=R.length;i++){const r=await fetch(`retos/${i}.txt?t=${Date.now()}`,{cache:'no-store'});if(r.status===404)break;if(!r.ok)throw r.status;k=i}applyN(k);if(!edit)status('Progreso actualizado por el organizador.')}
   catch(e){if(!live){applyN(BAKED,1);status('Mostrando el último progreso publicado.')}}
 }
-const REPO='DiegoHdezG/calendario-temporada',API='https://api.github.com/repos/'+REPO;
-const NEWTOK='https://github.com/settings/tokens/new?scopes=public_repo&description=Calendario%20de%20temporada';
-let tok=null,lastWrite=null;
-try{tok=localStorage.getItem('gh-token')}catch(e){}
-const hdr=t=>({Accept:'application/vnd.github+json',Authorization:'Bearer '+t});
-const forget=()=>{tok=null;try{localStorage.removeItem('gh-token')}catch(e){}};
-async function checkTok(t){const r=await fetch(API,{headers:hdr(t),cache:'no-store'});if(!r.ok)return false;const d=await r.json();return !!(d.permissions&&d.permissions.push)}
+const GHB='https://github.com/DiegoHdezG/calendario-temporada';
+const addUrl=i=>{const t=`Reto ${i+1} superado: ${R[i].t}`;return `${GHB}/new/main?filename=${encodeURIComponent(`retos/${i+1}.txt`)}&value=${encodeURIComponent(t+'\n')}&message=${encodeURIComponent(t)}`};
+const delUrl=i=>`${GHB}/delete/main/retos/${i+1}.txt`;
 function setOrg(on){
-  edit=on;
-  $('orgBtn').textContent=on?'Salir del modo organizador':'Soy organizador: marcar retos';
-  status(on?'Modo organizador: marca los retos desde aquí.':'Progreso actualizado por el organizador.');
+  edit=on;try{localStorage.setItem('org-view',on?'1':'0')}catch(e){}
+  $('orgBtn').textContent=on?'Salir de la vista de organizador':'Soy organizador: marcar retos';
+  status(on?'Vista de organizador: los retos se guardan en GitHub con tu cuenta.':'Progreso actualizado por el organizador.');
   render();
 }
-function showOrg(){
-  if(edit){forget();setOrg(false);toast('Has salido del modo organizador');return}
-  showDlg('Modo organizador',`<p>Para marcar retos desde aquí, entra una vez con una clave de GitHub.</p><ol class="steps"><li>Abre <a href="${NEWTOK}" target="_blank" rel="noopener">crear clave en GitHub</a>. Ya viene marcado el permiso <code>public_repo</code>.</li><li>Baja del todo y pulsa <b>Generate token</b>.</li><li>Copia la clave (empieza por <code>ghp_</code>) y pégala aquí.</li></ol><form id="tf" class="tf"><input id="tk" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Pega aquí la clave" aria-label="Clave de GitHub"><button class="btn" type="submit" id="tkGo">Entrar</button></form><p class="wait">La clave se guarda solo en este dispositivo y solo sirve si tu cuenta tiene permiso en el repositorio.</p>`);
-  $('tf').onsubmit=async e=>{
-    e.preventDefault();
-    const t=$('tk').value.trim(),b=$('tkGo');if(!t)return;
-    b.disabled=true;b.textContent='Comprobando…';
-    let ok=false;try{ok=await checkTok(t)}catch(_){}
-    if(ok){tok=t;try{localStorage.setItem('gh-token',t)}catch(_){}dlg.close();setOrg(true);toast('¡Modo organizador activado!')}
-    else{b.disabled=false;b.textContent='Entrar';toast('Esa clave no sirve o no tiene permiso en el repositorio')}
-  };
-}
-async function saveWeb(v){
-  if(!tok){toast('Entra como organizador para marcar retos');return false}
-  try{
-    const r=await fetch(API+'/contents/progreso.json',{headers:hdr(tok),cache:'no-store'});
-    if(!r.ok)throw r.status;
-    const d=await r.json();
-    const w=await fetch(API+'/contents/progreso.json',{method:'PUT',headers:hdr(tok),body:JSON.stringify({message:`Progreso: ${v} de ${R.length} retos superados`,content:btoa(JSON.stringify({retos_superados:v},null,2)+'\n'),sha:d.sha})});
-    if(!w.ok)throw w.status;
-    lastWrite={v,t:Date.now()};n=v;setI(KN,n);return true;
-  }catch(e){
-    if(e===401){forget();setOrg(false);toast('La clave ha caducado. Vuelve a entrar como organizador.')}
-    else toast(e===403||e===404?'Tu cuenta no tiene permiso para guardar.':'No se pudo guardar. Prueba otra vez.');
-    return false;
-  }
-}
+function showOrg(){setOrg(!edit);toast(edit?'Vista de organizador activada':'Has salido de la vista de organizador')}
 $('orgBtn').onclick=showOrg;
 async function connect(){
   let tries=0;
@@ -413,7 +383,7 @@ async function connect(){
     if(grew&&!edit){toast('¡Reto superado! Tienes un cofre por abrir');confetti(90)}
   },()=>{clearTimeout(lt);status('No se pudo cargar el progreso. Prueba a recargar la página.')});
 }
-if(WEB){$('org').hidden=false;render();if(tok)checkTok(tok).then(ok=>{if(ok)setOrg(true);else forget()}).catch(()=>{});loadWeb();setInterval(loadWeb,60000)}
+if(WEB){$('org').hidden=false;$('reset').hidden=true;$('undo').textContent='Deshacer último reto (en GitHub)';let ov=false;try{ov=localStorage.getItem('org-view')==='1'}catch(e){}if(ov)setOrg(true);else render();loadWeb();setInterval(loadWeb,60000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)loadWeb()})}
 else if(LOCAL){edit=true;status('Vista local: el progreso se guarda solo en este navegador.');render()}
 else{render();connect()}
 })();
