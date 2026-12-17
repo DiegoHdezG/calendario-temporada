@@ -60,6 +60,10 @@ h1{margin:0;text-align:center;font-size:clamp(30px,5.4vw,52px);line-height:1.05;
 .toast.on{transform:translate(-50%,0);opacity:1;visibility:visible}
 [hidden]{display:none!important}
 .status{margin:-12px 0 0;font-size:14px;color:#9fd0f5;text-align:center;min-height:1.5em}
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+.steps{margin:0;padding-left:22px;text-align:left;font-size:16px}
+.steps li{margin:4px 0}
+.steps code{background:#10223a;color:#ffcb3d;border-radius:6px;padding:1px 7px}
 .wait{font-size:15px;color:#3a5574;background:#fff;border:2px dashed #8fb3d3;border-radius:12px;padding:10px 14px}
 .card.ready{transform:translateY(-6px)}
 .card.ready .box{border-color:#5a3404;box-shadow:0 5px 0 #5a3404,0 0 0 4px #ffcb3d,0 0 30px 8px rgba(255,203,61,.7);animation:gl2 1.4s ease-in-out infinite}
@@ -141,6 +145,9 @@ main{gap:16px;padding-top:24px}
   <div class="final" id="final"><h2 class="lil out">¡Temporada completada!</h2><p>Todas las recompensas desbloqueadas. Ahora toca cobrarlas.</p></div>
   <div class="row">
     <button class="btn" id="more">¡Saber más!</button>
+  </div>
+  <div class="row" id="org" hidden>
+    <button class="ghost" id="orgBtn">Soy organizador: marcar retos</button>
   </div>
   <div class="row" id="tools" hidden>
     <button class="ghost" id="undo">Deshacer último reto</button>
@@ -336,6 +343,13 @@ async function loadWeb(){
   try{const r=await fetch('progreso.json?t='+Date.now(),{cache:'no-store'});const d=await r.json();applyN(d.retos_superados);status('Progreso actualizado por el organizador.')}
   catch(e){if(!live){applyN(BAKED,1);status('Mostrando el último progreso publicado.')}}
 }
+const EDIT='https://github.com/DiegoHdezG/calendario-temporada/edit/main/progreso.json';
+function showOrg(){
+  const nx=n<R.length?`<p>Ahora mismo van <b>${n}</b> de ${R.length}. Para marcar <b>${R[n].t}</b> como superado, pon <code>${n+1}</code>.</p>`:`<p>La temporada está completa (${R.length} de ${R.length}).</p>`;
+  showDlg('Panel de organizador',`${nx}<ol class="steps"><li>Abre el editor de GitHub.</li><li>Cambia el número de <code>retos_superados</code>.</li><li>Pulsa <b>Commit changes</b>.</li></ol><a class="btn" href="${EDIT}" target="_blank" rel="noopener">Abrir editor en GitHub</a><button class="ghost" id="reload" style="color:#10223a;background:#fff;border-color:#8fb3d3">Ya lo he cambiado: actualizar</button><p class="wait">Solo funciona con una cuenta de GitHub con permiso en el repositorio. El cambio tarda 1 o 2 minutos en verse.</p>`);
+  $('reload').onclick=async()=>{const b=n;await loadWeb();toast(n>b?'¡Progreso actualizado!':'Aún no ha llegado el cambio. Prueba en un minuto.')};
+}
+$('orgBtn').onclick=showOrg;
 async function connect(){
   let tries=0;
   while(!window.claude?.use&&tries++<30)await new Promise(r=>setTimeout(r,100));
@@ -360,7 +374,7 @@ async function connect(){
     if(grew&&!edit){toast('¡Reto superado! Tienes un cofre por abrir');confetti(90)}
   },()=>{clearTimeout(lt);status('No se pudo cargar el progreso. Prueba a recargar la página.')});
 }
-if(WEB){render();loadWeb();setInterval(loadWeb,60000)}
+if(WEB){$('org').hidden=false;render();loadWeb();setInterval(loadWeb,60000)}
 else if(LOCAL){edit=true;status('Vista local: el progreso se guarda solo en este navegador.');render()}
 else{render();connect()}
 })();
